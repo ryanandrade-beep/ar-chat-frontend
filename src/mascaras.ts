@@ -19,7 +19,6 @@ export function mascaraTelefone(valor: string) {
   return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
 }
 
-/** Confere os dígitos verificadores do CPF ou do CNPJ (a mesma regra do backend). */
 export function documentoValido(valor: string, tipo: 'CPF' | 'CNPJ') {
   const d = digitos(valor);
   const tamanho = tipo === 'CPF' ? 11 : 14;
@@ -33,3 +32,11 @@ export function documentoValido(valor: string, tipo: 'CPF' | 'CNPJ') {
   };
   return dv(tamanho - 2) === Number(d[tamanho - 2]) && dv(tamanho - 1) === Number(d[tamanho - 1]);
 }
+
+export const nomeDePessoaValido = (nome: string) => {
+  const limpo = nome.trim().replace(/\s+/g, ' ');
+  return limpo.length >= 2 && limpo.length <= 120 && /^\p{L}[\p{L}\p{M}0-9 '.-]*$/u.test(limpo);
+};
+
+export const emailEstritoValido = (email: string) =>
+  email.length <= 160 && /^[a-z0-9]+(?:[._%+-][a-z0-9]+)*@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/i.test(email);

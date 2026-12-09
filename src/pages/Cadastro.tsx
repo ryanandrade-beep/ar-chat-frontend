@@ -104,7 +104,7 @@ export function Cadastro() {
             <Campo rotulo="Nome da empresa"><CampoIcone icone={<Building2 size={17} />} value={empresa} onChange={(e) => setEmpresa(e.target.value)} required placeholder="Supermercado Exemplo" autoComplete="organization" /></Campo>
             <div className="linha-form" style={{ gridTemplateColumns: '120px 1fr' }}>
               <Campo rotulo="Documento">
-                <select className="entrada" style={{ height: 46, borderRadius: 12, background: '#fff' }} value={tipo}
+                <select className="entrada" style={{ height: 46, borderRadius: 12, background: 'var(--superficie)' }} value={tipo}
                         onChange={(e) => { setTipo(e.target.value as 'CPF' | 'CNPJ'); setDocumento(''); }}>
                   <option>CNPJ</option><option>CPF</option>
                 </select>
@@ -118,7 +118,7 @@ export function Cadastro() {
               </Campo>
             </div>
             <Campo rotulo="Como conheceu o A&R Chat?">
-              <select className="entrada" style={{ height: 46, borderRadius: 12, background: '#fff' }} value={origem} onChange={(e) => setOrigem(e.target.value)}>
+              <select className="entrada" style={{ height: 46, borderRadius: 12, background: 'var(--superficie)' }} value={origem} onChange={(e) => setOrigem(e.target.value)}>
                 <option value="">Selecione uma opção</option><option>Indicação</option><option>Google</option>
                 <option>Instagram</option><option>Evento</option><option>Outro</option>
               </select>
@@ -140,8 +140,8 @@ export function Cadastro() {
       <aside className="auth-lado">
         <span className="auth-etiqueta">CRIE SUA CONTA</span>
         <h2>Comece a atender em <em>menos de 5 minutos.</em></h2>
-        <p style={{ display: 'flex', gap: 8, alignItems: 'center', margin: 0 }}><CheckCircle2 size={18} color="#4fd1a1" /> Cobrança só por mensagem enviada</p>
-        <p style={{ display: 'flex', gap: 8, alignItems: 'center', margin: 0 }}><CheckCircle2 size={18} color="#4fd1a1" /> Operadores ilimitados, cada um com login próprio</p>
+        <p style={{ display: 'flex', gap: 8, alignItems: 'center', margin: 0 }}><CheckCircle2 size={18} color="#97e060" /> Cobrança só por mensagem enviada</p>
+        <p style={{ display: 'flex', gap: 8, alignItems: 'center', margin: 0 }}><CheckCircle2 size={18} color="#97e060" /> Operadores ilimitados, cada um com login próprio</p>
       </aside>
     </div>
   );
