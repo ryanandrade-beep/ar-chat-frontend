@@ -22,6 +22,8 @@ export function Login() {
   const [tipo, setTipo] = useState<'CPF' | 'CNPJ'>('CNPJ');
   const [documento, setDocumento] = useState('');
   const [erro, setErro] = useState<string | null>(null);
+  const [empresa, setEmpresa] = useState('');
+  const [pedirEmpresa, setPedirEmpresa] = useState(false);
   const [enviando, setEnviando] = useState(false);
 
   const entrar = async (e: FormEvent) => {
@@ -33,11 +35,14 @@ export function Login() {
     }
     setEnviando(true);
     try {
-      if (modo === 'admin' || !email.includes('@')) await entrarComoAdmin(email, senha);
-      else if (modo === 'documento') await entrarComoCliente(digitos(documento), tipo);
-      else await entrarComEmail(email, senha);
+
+      if (modo === 'documento') await entrarComoCliente(digitos(documento), tipo);
+      else if (modo === 'admin' || !email.includes('@')) await entrarComoAdmin(email, senha);
+      else await entrarComEmail(email, senha, digitos(empresa));
     } catch (e) {
-      setErro((e as Error).message);
+      const mensagem = (e as Error).message;
+      if (mensagem.includes('mais de uma empresa')) setPedirEmpresa(true);
+      setErro(mensagem);
     } finally {
       setEnviando(false);
     }
@@ -74,6 +79,12 @@ export function Login() {
                             autoComplete="username" placeholder={modo === 'admin' ? 'seu login' : 'seu@email.com'} />
               </Campo>
               <Campo rotulo="Senha"><CampoSenha valor={senha} aoMudar={setSenha} /></Campo>
+              {pedirEmpresa && (
+                <Campo rotulo="CPF/CNPJ da empresa" dica="Seu e-mail existe em mais de uma empresa: informe a sua.">
+                  <CampoIcone icone={<Building2 size={17} />} value={empresa} inputMode="numeric" required
+                              onChange={(e) => setEmpresa(e.target.value.replace(/[^\d./-]/g, ''))} />
+                </Campo>
+              )}
             </>
           )}
           <Aviso>{erro}</Aviso>

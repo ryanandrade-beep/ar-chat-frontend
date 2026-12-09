@@ -6,7 +6,6 @@ import { digitos, mascaraTelefone } from '../mascaras';
 
 interface Admin { id: string; name: string; login: string; email: string | null; phone: string | null }
 
-/** Backoffice: dados do administrador logado e troca de senha. */
 export function MinhaConta() {
   const conta = useCarregar(() => api<Admin>('/admins/me'));
   const [nome, setNome] = useState('');

@@ -1,13 +1,16 @@
 import { useState } from 'react';
-import { CheckCheck, Clock3, MessageCircleMore, MessagesSquare } from 'lucide-react';
+import { CheckCheck, Clock3, Download, MessageCircleMore, MessagesSquare } from 'lucide-react';
 import { api, duracao, hoje, inicioDoMes } from '../api';
-import type { Operador } from '../tipos';
+import type { Departamento, Operador } from '../tipos';
 import { Aviso, Topo, useCarregar } from '../components/ui';
+import { ExportarDados } from '../components/Exportar';
 import { mascaraTelefone } from '../mascaras';
 
 interface Painel {
   attendances: number; openNow: number; waitingNow: number; finished: number; averageFirstResponseSeconds: number | null;
+  averageWaitSeconds: number | null; averageServiceSeconds: number | null;
   perDay: Record<string, number>; perOperator: { operatorId: string | null; name: string; attendances: number }[];
+  perDepartment: { departmentId: string | null; name: string; attendances: number }[];
   topContacts: { name: string; phone: string; attendances: number }[];
 }
 
@@ -20,20 +23,27 @@ const mesPassado = () => {
 export function Painel() {
   const operadores = useCarregar(() => api<Operador[]>('/operators'));
   const [operador, setOperador] = useState('');
+  const [departamento, setDepartamento] = useState('');
+  const [exportando, setExportando] = useState(false);
   const [filtro, setFiltro] = useState<'dia' | 'semana' | 'mes' | 'passado' | 'outro'>('dia');
   const [de, setDe] = useState(hoje());
   const [ate, setAte] = useState(hoje());
   const periodo = filtro === 'dia' ? [hoje(), hoje()] : filtro === 'semana' ? [diaAntes(6), hoje()]
     : filtro === 'mes' ? [inicioDoMes(), hoje()] : filtro === 'passado' ? mesPassado() : [de, ate];
-  const painel = useCarregar(() => api<Painel>(`/reports/dashboard?from=${periodo[0]}&to=${periodo[1]}${operador ? `&operatorId=${operador}` : ''}`),
-    [periodo[0], periodo[1], operador]);
+  const painel = useCarregar(() => api<Painel>(`/reports/dashboard?from=${periodo[0]}&to=${periodo[1]}${operador ? `&operatorId=${operador}` : ''}${departamento ? `&departmentId=${departamento}` : ''}`),
+    [periodo[0], periodo[1], operador, departamento]);
+  const departamentos = useCarregar(() => api<Departamento[]>('/departments'));
   const p = painel.dados;
   const dias = Object.entries(p?.perDay ?? {});
   const maximo = Math.max(1, ...dias.map(([, n]) => n));
 
   return (
     <>
-      <Topo titulo="Dashboard" subtitulo="Como está o atendimento da sua equipe." />
+      <Topo titulo="Dashboard" subtitulo="Como está o atendimento da sua equipe.">
+        <button className="botao primario" onClick={() => setExportando(true)}><Download size={16} /> Exportar dados</button>
+      </Topo>
+      {exportando && <ExportarDados de={periodo[0]} ate={periodo[1]} inicial={{ dataset: 'attendances', filtros: { ...(operador ? { operatorId: operador } : {}), ...(departamento ? { departmentId: departamento } : {}) } }}
+                                    aoFechar={() => setExportando(false)} />}
       <div className="pagina">
         <div className="cartao cartao-corpo" style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'end' }}>
           <div className="campo" style={{ minWidth: 220 }}>
@@ -41,6 +51,13 @@ export function Painel() {
             <select className="entrada" value={operador} onChange={(e) => setOperador(e.target.value)}>
               <option value="">Todos</option>
               {operadores.dados?.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+            </select>
+          </div>
+          <div className="campo" style={{ minWidth: 220 }}>
+            <label>Filtre por departamento</label>
+            <select className="entrada" value={departamento} onChange={(e) => setDepartamento(e.target.value)}>
+              <option value="">Todos</option>
+              {departamentos.dados?.map((d) => <option key={d.id} value={d.id}>{d.name}{d.active ? '' : ' (inativo)'}</option>)}
             </select>
           </div>
           <div className="campo">
@@ -53,8 +70,8 @@ export function Painel() {
           </div>
           {filtro === 'outro' && (
             <div className="acoes">
-              <input className="entrada" type="date" value={de} onChange={(e) => setDe(e.target.value)} style={{ width: 160 }} aria-label="De" />
-              <input className="entrada" type="date" value={ate} onChange={(e) => setAte(e.target.value)} style={{ width: 160 }} aria-label="Até" />
+              <input className="entrada" type="date" value={de} max={ate || undefined} onChange={(e) => { const x = e.target.value; setDe(x); if (x && ate && x > ate) setAte(x); }} style={{ width: 160 }} aria-label="De" />
+              <input className="entrada" type="date" value={ate} min={de || undefined} onChange={(e) => { const x = e.target.value; setAte(x); if (x && de && x < de) setDe(x); }} style={{ width: 160 }} aria-label="Até" />
             </div>
           )}
         </div>
@@ -65,7 +82,9 @@ export function Painel() {
               <Card titulo="Atendimentos no período" valor={p.attendances} icone={<MessagesSquare color="var(--marca)" />} />
               <Card titulo="Atendimentos abertos" valor={p.openNow} icone={<MessageCircleMore color="var(--alerta)" />} detalhe={`${p.waitingNow} aguardando ser atendido`} />
               <Card titulo="Finalizados" valor={p.finished} icone={<CheckCheck color="var(--info)" />} />
-              <Card titulo="Tempo médio de primeira resposta" valor={duracao(p.averageFirstResponseSeconds)} icone={<Clock3 color="var(--marca-escura)" />} />
+              <Card titulo="Tempo médio de espera" valor={duracao(p.averageWaitSeconds)} icone={<Clock3 color="var(--alerta)" />} detalhe="Da mensagem do cliente até o operador iniciar" />
+              <Card titulo="Tempo médio de atendimento" valor={duracao(p.averageServiceSeconds)} icone={<Clock3 color="var(--marca-escura)" />} detalhe="Do início pelo operador até finalizar" />
+              <Card titulo="Tempo médio de primeira resposta" valor={duracao(p.averageFirstResponseSeconds)} icone={<Clock3 color="var(--info)" />} detalhe="Da mensagem do cliente até a 1ª resposta" />
             </div>
             <div className="grade" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', alignItems: 'start' }}>
               <div className="cartao">
@@ -80,6 +99,13 @@ export function Painel() {
                     </div>
                   ))}
                 </div>
+              </div>
+              <div className="cartao">
+                <div className="cartao-topo"><h2>Por departamento</h2></div>
+                <table className="tabela"><tbody>
+                  {p.perDepartment.map((d) => <tr key={d.departmentId ?? 'nenhum'}><td>{d.name}</td><td style={{ textAlign: 'right' }}><strong>{d.attendances}</strong></td></tr>)}
+                </tbody></table>
+                {p.perDepartment.length === 0 && <div className="vazio">Não há dados para mostrar.</div>}
               </div>
               <div className="cartao">
                 <div className="cartao-topo"><h2>Por operador</h2></div>

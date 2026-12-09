@@ -1,5 +1,6 @@
-/** Cliente HTTP da API do A&R Chat: guarda a sessão e envia o token em todas as chamadas. */
 export const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8080';
+
+export const TREINO = import.meta.env.VITE_TREINO === '1';
 
 export type Perfil = 'client' | 'operator' | 'admin';
 
@@ -28,7 +29,6 @@ export function gravarSessao(sessao: Sessao | null) {
     if (sessao) localStorage.setItem(CHAVE, JSON.stringify(sessao));
     else localStorage.removeItem(CHAVE);
   } catch {
-    /* navegação privada: a sessão fica só na memória */
   }
 }
 
@@ -49,6 +49,10 @@ export function definirAoExpirar(funcao: () => void) {
 }
 
 export async function api<T>(caminho: string, opcoes: { metodo?: string; corpo?: unknown } = {}): Promise<T> {
+  if (TREINO) {
+    const { responderTreino } = await import('./treino');
+    return responderTreino<T>(caminho, opcoes.metodo ?? (opcoes.corpo === undefined ? 'GET' : 'POST'), opcoes.corpo);
+  }
   const sessao = lerSessao();
   const resposta = await fetch(API_URL + caminho, {
     method: opcoes.metodo ?? (opcoes.corpo === undefined ? 'GET' : 'POST'),
@@ -68,6 +72,49 @@ export async function api<T>(caminho: string, opcoes: { metodo?: string; corpo?:
     throw new ErroApi(resposta.status, (dados?.message ?? `Erro ${resposta.status}`) + detalhe, campos);
   }
   return dados as T;
+}
+
+export interface ArquivoEnviado { id: string; url: string; type: 'image' | 'video' | 'audio' | 'document'; fileName: string; mimeType: string; size: number }
+
+export async function enviarArquivo(arquivo: File): Promise<ArquivoEnviado> {
+  if (TREINO) {
+    const tipo = arquivo.type.startsWith('image/') ? 'image' : arquivo.type.startsWith('video/') ? 'video' : arquivo.type.startsWith('audio/') ? 'audio' : 'document';
+    return { id: crypto.randomUUID(), url: URL.createObjectURL(arquivo), type: tipo, fileName: arquivo.name, mimeType: arquivo.type, size: arquivo.size };
+  }
+  const sessao = lerSessao();
+  const dados = new FormData();
+  dados.append('file', arquivo);
+  const resposta = await fetch(API_URL + '/media', {
+    method: 'POST', body: dados, headers: sessao ? { Authorization: `Bearer ${sessao.token}` } : {},
+  });
+  const corpo = await resposta.json().catch(() => ({}));
+  if (!resposta.ok) throw new ErroApi(resposta.status, corpo.message ?? 'Não foi possível enviar o arquivo');
+  return corpo as ArquivoEnviado;
+}
+
+const cacheDeArquivos = new Map<string, Promise<string>>();
+export function urlParaExibir(url: string): Promise<string> {
+  if (!url.startsWith('/media/')) return Promise.resolve(url);
+  if (!cacheDeArquivos.has(url)) {
+    const sessao = lerSessao();
+    cacheDeArquivos.set(url, fetch(API_URL + url, { headers: sessao ? { Authorization: `Bearer ${sessao.token}` } : {} })
+      .then((r) => { if (!r.ok) throw new Error('Arquivo indisponível'); return r.blob(); })
+      .then((b) => URL.createObjectURL(b)));
+  }
+  return cacheDeArquivos.get(url)!;
+}
+
+export async function baixarArquivo(caminho: string, nomeArquivo: string) {
+  if (TREINO) throw new ErroApi(400, 'No modo treino a exportação não gera arquivo.');
+  const sessao = lerSessao();
+  const resposta = await fetch(API_URL + caminho, { headers: sessao ? { Authorization: `Bearer ${sessao.token}` } : {} });
+  if (!resposta.ok) throw new ErroApi(resposta.status, 'Não foi possível gerar o arquivo');
+  const url = URL.createObjectURL(await resposta.blob());
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = nomeArquivo;
+  link.click();
+  URL.revokeObjectURL(url);
 }
 
 export const reais = (valor?: number | null) =>

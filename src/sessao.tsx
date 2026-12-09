@@ -5,7 +5,7 @@ import type { Cliente } from './tipos';
 interface ContextoSessao {
   sessao: Sessao | null;
   entrarComoCliente: (documento: string, tipo: 'CPF' | 'CNPJ') => Promise<void>;
-  entrarComEmail: (email: string, senha: string) => Promise<void>;
+  entrarComEmail: (email: string, senha: string, documentoDaEmpresa?: string) => Promise<void>;
   cadastrar: (dados: Cadastro) => Promise<void>;
   entrarComoAdmin: (login: string, senha: string) => Promise<void>;
   sair: () => void;
@@ -38,8 +38,8 @@ export function ProvedorSessao({ children }: { children: ReactNode }) {
     abrir(await api<{ token: string; client: Cliente }>('/auth', { corpo: { documentId: documento, documentType: tipo } }));
   };
 
-  const entrarComEmail = async (email: string, senha: string) =>
-    abrir(await api<{ token: string; client: Cliente; role: string; userName: string; operatorId: string | null }>('/auth/login', { corpo: { email, password: senha } }));
+  const entrarComEmail = async (email: string, senha: string, documentoDaEmpresa?: string) =>
+    abrir(await api<{ token: string; client: Cliente; role: string; userName: string; operatorId: string | null }>('/auth/login', { corpo: { email, password: senha, companyDocument: documentoDaEmpresa || undefined } }));
 
   const cadastrar = async (dados: Cadastro) =>
     abrir(await api<{ token: string; client: Cliente }>('/auth/register', { corpo: dados }));

@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  Bot, ContactRound, LayoutDashboard, LogOut, Menu, MessagesSquare, UserCog, Users, Wallet,
+  BadgeDollarSign, Moon, Sun, BarChart3, Bot, LayoutDashboard, Building2, Cable, CreditCard, ContactRound, LogOut, Megaphone, MessagesSquare, Receipt, ShieldCheck, Timer, UserCog,
+  Menu, ScrollText, Search, Truck, Users, Wallet, Webhook,
 } from 'lucide-react';
 import { api, dataHora, reais } from '../api';
 import { useSessao } from '../sessao';
 import type { Cliente } from '../tipos';
-import { Aviso, Indicador, Modal, iniciais, useCarregar } from './ui';
+import { Aviso, Indicador, Modal, iniciais, useCarregar, useTema } from './ui';
+import { useOrdenacao } from './Ordenacao';
 
 function Item({ para, icone, children }: { para: string; icone: ReactNode; children: ReactNode }) {
   return (
@@ -21,7 +23,6 @@ const NOMES_TRANSACAO: Record<string, string> = { credit: 'Crédito', debit: 'Me
 
 interface Transacao { id: string; type: string; amount: number; balanceAfter: number; timestamp: string }
 
-/** Saldo sempre visível no topo; ao clicar, abre o extrato. Atualiza a cada 15 s e após cada envio. */
 function ChipSaldo() {
   const cliente = useCarregar(() => api<Cliente>('/clients/me'));
   const [aberto, setAberto] = useState(false);
@@ -47,6 +48,12 @@ function ChipSaldo() {
 function ModalSaldo({ cliente, aoFechar }: { cliente: Cliente; aoFechar: () => void }) {
   const extrato = useCarregar(() => api<Transacao[]>('/clients/me/transactions?limit=30'));
   const prepago = cliente.planType === 'prepaid';
+  const { ordenados, Th } = useOrdenacao(extrato.dados, {
+    data: (t) => t.timestamp,
+    movimento: (t) => NOMES_TRANSACAO[t.type] ?? t.type,
+    valor: (t) => (['debit', 'monthly_fee'].includes(t.type) ? -1 : 1) * t.amount,
+    saldo: (t) => t.balanceAfter,
+  });
   return (
     <Modal titulo="Saldo e extrato" aoFechar={aoFechar}>
       <div className="formulario">
@@ -54,13 +61,13 @@ function ModalSaldo({ cliente, aoFechar }: { cliente: Cliente; aoFechar: () => v
           <Indicador rotulo={prepago ? 'Saldo disponível' : 'Limite disponível'} valor={reais(cliente.available)} />
           <Indicador rotulo={prepago ? 'Plano' : `Consumo de ${reais(cliente.limit)}`} valor={prepago ? 'Pré-pago' : reais(cliente.monthlyUsage)} />
         </div>
-        <p style={{ margin: 0, color: 'var(--tinta-3)' }}>O preço de cada mensagem segue o seu plano. Para adicionar créditos, fale com o suporte da plataforma.</p>
+        <p style={{ margin: 0, color: 'var(--tinta-3)' }}>O preço de cada mensagem segue o seu plano (veja em Assinatura). Para adicionar créditos, fale com o suporte da plataforma.</p>
         <Aviso>{extrato.erro}</Aviso>
         <div className="cartao" style={{ boxShadow: 'none', maxHeight: 320, overflow: 'auto' }}>
           <table className="tabela">
-            <thead><tr><th>Data</th><th>Movimento</th><th style={{ textAlign: 'right' }}>Valor</th><th style={{ textAlign: 'right' }}>Saldo após</th></tr></thead>
+            <thead><tr><Th coluna="data">Data</Th><Th coluna="movimento">Movimento</Th><Th coluna="valor" style={{ textAlign: 'right' }}>Valor</Th><Th coluna="saldo" style={{ textAlign: 'right' }}>Saldo após</Th></tr></thead>
             <tbody>
-              {extrato.dados?.map((t) => (
+              {ordenados.map((t) => (
                 <tr key={t.id}>
                   <td>{dataHora(t.timestamp)}</td>
                   <td>{NOMES_TRANSACAO[t.type] ?? t.type}</td>
@@ -84,6 +91,7 @@ function MenuUsuario() {
   const navegar = useNavigate();
   const [aberto, setAberto] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const { tema, alternar: alternarTema } = useTema();
   useEffect(() => {
     const fechar = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setAberto(false); };
     document.addEventListener('mousedown', fechar);
@@ -102,10 +110,22 @@ function MenuUsuario() {
       {aberto && (
         <div className="menu-flutuante">
           {sessao?.perfil === 'admin' && <button onClick={() => { setAberto(false); navegar('/admin/minha-conta'); }}><UserCog size={16} /> Minha conta</button>}
+          <button onClick={alternarTema}>{tema === 'dark' ? <Sun size={16} /> : <Moon size={16} />} {tema === 'dark' ? 'Tema claro' : 'Tema escuro'}</button>
           <button onClick={sair}><LogOut size={16} /> Sair</button>
         </div>
       )}
     </div>
+  );
+}
+
+function BuscaDoPainel() {
+  const navegar = useNavigate();
+  const [texto, setTexto] = useState('');
+  return (
+    <form className="busca-painel" role="search" onSubmit={(e) => { e.preventDefault(); navegar(`/contatos?q=${encodeURIComponent(texto.trim())}`); }}>
+      <Search size={17} />
+      <input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Buscar contato no painel" aria-label="Buscar contato no painel" />
+    </form>
   );
 }
 
@@ -122,28 +142,60 @@ export function Layout() {
           <span className="marca-icone"><MessagesSquare size={18} /></span>
           A&amp;R Chat
         </div>
+        <div className="cartao-workspace">
+          <span className="avatar">{iniciais(perfil === 'admin' ? 'Backoffice' : sessao?.workspace ?? 'W').slice(0, 1)}</span>
+          <span style={{ minWidth: 0 }}>
+            <strong style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{perfil === 'admin' ? 'Backoffice' : sessao?.workspace}</strong>
+            <small>{perfil === 'admin' ? 'Plataforma' : 'Empresa'}</small>
+          </span>
+        </div>
         {perfil !== 'admin' && (
           <>
             <div className="menu-secao">Atendimento</div>
+            <NavLink to="/chat" className="botao primario" style={{ margin: '4px 6px 8px', textDecoration: 'none' }}>
+              <MessagesSquare size={17} /> Abrir chat
+            </NavLink>
             <Item para="/contatos" icone={<ContactRound size={18} />}>Contatos e grupos</Item>
           </>
         )}
         {perfil === 'client' && (
           <>
+            <Item para="/campanhas" icone={<Megaphone size={18} />}>Campanhas</Item>
             <div className="menu-secao">Gestão</div>
             <Item para="/dashboard" icone={<LayoutDashboard size={18} />}>Dashboard</Item>
             <Item para="/operadores" icone={<Users size={18} />}>Operadores</Item>
+            <Item para="/entregas" icone={<Truck size={18} />}>Entregas</Item>
             <Item para="/departamentos" icone={<Bot size={18} />}>Departamentos e URA</Item>
+            <Item para="/integracoes" icone={<Webhook size={18} />}>Integrações</Item>
+            <Item para="/canal" icone={<Cable size={18} />}>Canal WhatsApp</Item>
+            <Item para="/assinatura" icone={<CreditCard size={18} />}>Assinatura</Item>
+            <Item para="/relatorios/atendimentos" icone={<BarChart3 size={18} />}>Relatório de atendimentos</Item>
+            <Item para="/relatorios/campanhas" icone={<Receipt size={18} />}>Desempenho das campanhas</Item>
+          </>
+        )}
+        {perfil === 'admin' && (
+          <>
+            <div className="menu-secao">Backoffice</div>
+            <Item para="/admin/clientes" icone={<Building2 size={18} />}>Clientes e créditos</Item>
+            <Item para="/admin/planos" icone={<BadgeDollarSign size={18} />}>Planos</Item>
+            <Item para="/admin/fila" icone={<Timer size={18} />}>Fila de envio</Item>
+            <Item para="/admin/auditoria" icone={<ScrollText size={18} />}>Auditoria</Item>
+            <Item para="/admin/administradores" icone={<ShieldCheck size={18} />}>Administradores</Item>
+            <div className="menu-secao">Relatórios</div>
+            <Item para="/admin/relatorios/faturamento" icone={<Receipt size={18} />}>Faturamento por cliente</Item>
+            <Item para="/admin/relatorios/atendimentos" icone={<BarChart3 size={18} />}>Atendimentos</Item>
+            <Item para="/admin/relatorios/campanhas" icone={<Megaphone size={18} />}>Campanhas</Item>
           </>
         )}
         <div className="menu-rodape">
-          <strong>{perfil === 'admin' ? 'Backoffice da plataforma' : sessao?.workspace}</strong>
-          <span>{perfil === 'admin' ? 'Todas as workspaces' : 'Workspace'}</span>
+          <strong>{perfil === 'admin' ? 'Backoffice da plataforma' : 'WhatsApp Web'}</strong>
+          <span>{perfil === 'admin' ? 'Todos os clientes' : 'Conecte o número em Canal WhatsApp'}</span>
         </div>
       </nav>
       <main className="conteudo">
         <div className="barra">
           <button className="botao-redondo botao-menu" onClick={() => setMenuAberto(true)} aria-label="Abrir menu"><Menu size={20} /></button>
+          {perfil !== 'admin' && <BuscaDoPainel />}
           {perfil === 'client' && <ChipSaldo />}
           <MenuUsuario />
         </div>
